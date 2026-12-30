@@ -1,0 +1,175 @@
+// Data model derived from docs 05 (rules) and 07 (API). Money is integer VND, instants are UTC.
+generator client { provider = "prisma-client-js" }
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role { STUDENT ADMIN MANAGER }
+enum ClassStatus { OPEN FULL STUDYING COMPLETED CANCELLED }
+enum SessionStatus { SCHEDULED CANCELLED }
+enum EnrollmentStatus { PENDING CONFIRMED PAID STUDYING COMPLETED CANCELLED }
+enum PaymentMethod { CASH BANK_TRANSFER CARD E_WALLET }
+enum PromoType { PERCENT FIXED }
+enum AttendanceStatus { PRESENT LATE ABSENT }
+
+model User {
+  id            String         @id @default(uuid()) @db.Uuid
+  email         String         @unique
+  passwordHash  String
+  fullName      String
+  phone         String?        @unique // BR-STD-02; staff accounts may have none
+  role          Role           @default(STUDENT)
+  isActive      Boolean        @default(true) // BR-STD-01: false blocks login
+  refreshTokens RefreshToken[]
+  enrollments   Enrollment[]
+}
+// Only the SHA-256 hash is stored, so a database leak exposes no usable token.
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime  @db.Timestamptz(3)
+  revokedAt DateTime? @db.Timestamptz(3)
+}
+model Program {
+  id      String   @id @default(uuid()) @db.Uuid
+  code    String   @unique // BR-PRG-01
+  name    String   @unique
+  courses Course[]
+}
+model Course {
+  id             String  @id @default(uuid()) @db.Uuid
+  code           String  @unique // BR-CRS-01
+  programId      String  @db.Uuid
+  program        Program @relation(fields: [programId], references: [id], onDelete: Restrict) // BR-PRG-02
+  title          String
+  level          String
+  syllabus       String  @default("")
+  tuitionVnd     Int
+  sessionCount   Int
+  sessionMinutes Int
+  maxLearners    Int
+  isPublished    Boolean @default(false)
+  classes        Class[]
+}
+model Teacher {
+  id       String    @id @default(uuid()) @db.Uuid
+  fullName String
+  classes  Class[]
+  sessions Session[]
+}
+model Room {
+  id       String    @id @default(uuid()) @db.Uuid
+  name     String    @unique
+  capacity Int
+  classes  Class[]
+  sessions Session[]
+}
+model TimeSlot {
+  id        String  @id @default(uuid()) @db.Uuid
+  startTime String  @unique // "HH:mm", Asia/Ho_Chi_Minh wall clock
+  endTime   String
+  classes   Class[]
+}
+model Class {
+  id          String       @id @default(uuid()) @db.Uuid
+  code        String       @unique
+  courseId    String       @db.Uuid
+  course      Course       @relation(fields: [courseId], references: [id], onDelete: Restrict) // BR-CRS-03
+  teacherId   String       @db.Uuid
+  teacher     Teacher      @relation(fields: [teacherId], references: [id])
+  roomId      String       @db.Uuid
+  room        Room         @relation(fields: [roomId], references: [id])
+  slotId      String       @db.Uuid
+  slot        TimeSlot     @relation(fields: [slotId], references: [id])
+  startDate   DateTime     @db.Date
+  weekdays    Int[]
+  maxLearners Int
+  seatsTaken  Int          @default(0)
+  status      ClassStatus  @default(OPEN)
+  isClosed    Boolean      @default(false) // BR-CLS-09
+  sessions    Session[]
+  enrollments Enrollment[]
+}
+// teacherId and roomId are copied here so PostgreSQL can guard overlaps per session.
+model Session {
+  id          String        @id @default(uuid()) @db.Uuid
+  classId     String        @db.Uuid
+  class       Class         @relation(fields: [classId], references: [id], onDelete: Cascade)
+  number      Int
+  teacherId   String        @db.Uuid
+  teacher     Teacher       @relation(fields: [teacherId], references: [id])
+  roomId      String        @db.Uuid
+  room        Room          @relation(fields: [roomId], references: [id])
+  startsAt    DateTime      @db.Timestamptz(3)
+  endsAt      DateTime      @db.Timestamptz(3)
+  status      SessionStatus @default(SCHEDULED)
+  attendances Attendance[]
+  @@unique([classId, number])
+}
+model Holiday {
+  day  DateTime @id @db.Date
+  name String
+}
+model Promotion {
+  id            String       @id @default(uuid()) @db.Uuid
+  code          String       @unique // stored upper-case (BR-PRM-01)
+  type          PromoType
+  value         Int
+  startsOn      DateTime     @db.Date
+  endsOn        DateTime     @db.Date
+  maxUses       Int
+  usedCount     Int          @default(0)
+  minTuitionVnd Int          @default(0)
+  programId     String?      @db.Uuid
+  isDisabled    Boolean      @default(false)
+  enrollments   Enrollment[]
+}
+model Enrollment {
+  id             String           @id @default(uuid()) @db.Uuid
+  code           String           @unique
+  studentId      String           @db.Uuid
+  student        User             @relation(fields: [studentId], references: [id])
+  classId        String           @db.Uuid
+  class          Class            @relation(fields: [classId], references: [id])
+  promotionId    String?          @db.Uuid
+  promotion      Promotion?       @relation(fields: [promotionId], references: [id])
+  status         EnrollmentStatus @default(PENDING)
+  tuitionVnd     Int // snapshot (BR-ENR-08)
+  discountVnd    Int              @default(0)
+  totalVnd       Int
+  idempotencyKey String?          @unique
+  holdExpiresAt  DateTime?        @db.Timestamptz(3)
+  createdAt      DateTime         @default(now()) @db.Timestamptz(3)
+  payments       Payment[]
+  attendances    Attendance[]
+}
+model Payment {
+  id             String        @id @default(uuid()) @db.Uuid
+  enrollmentId   String        @db.Uuid
+  enrollment     Enrollment    @relation(fields: [enrollmentId], references: [id])
+  method         PaymentMethod
+  amountVnd      Int
+  idempotencyKey String?       @unique // BR-PAY-02
+  paidAt         DateTime?     @db.Timestamptz(3)
+}
+model Attendance {
+  sessionId    String           @db.Uuid
+  session      Session          @relation(fields: [sessionId], references: [id])
+  enrollmentId String           @db.Uuid
+  enrollment   Enrollment       @relation(fields: [enrollmentId], references: [id])
+  status       AttendanceStatus
+  note         String?
+  @@id([sessionId, enrollmentId]) // BR-ATT-05
+}
+model AuditLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  actorId   String   @db.Uuid
+  entity    String
+  entityId  String
+  before    Json?
+  after     Json?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+}
