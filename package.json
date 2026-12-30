@@ -1,0 +1,3 @@
+{ "name": "educenter", "private": true, "packageManager": "pnpm@10.18.0",
+  "scripts": { "dev": "pnpm --filter @educenter/api dev", "typecheck": "pnpm -r typecheck" },
+  "pnpm": { "onlyBuiltDependencies": ["bcrypt","prisma","@prisma/client","@prisma/engines","esbuild"] } }
