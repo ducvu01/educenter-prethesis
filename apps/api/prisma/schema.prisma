@@ -1,17 +1,51 @@
 // Data model derived from docs 05 (rules) and 07 (API). Money is integer VND, instants are UTC.
-generator client { provider = "prisma-client-js" }
+generator client {
+  provider = "prisma-client-js"
+}
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
-enum Role { STUDENT ADMIN MANAGER }
-enum ClassStatus { OPEN FULL STUDYING COMPLETED CANCELLED }
-enum SessionStatus { SCHEDULED CANCELLED }
-enum EnrollmentStatus { PENDING CONFIRMED PAID STUDYING COMPLETED CANCELLED }
-enum PaymentMethod { CASH BANK_TRANSFER CARD E_WALLET }
-enum PromoType { PERCENT FIXED }
-enum AttendanceStatus { PRESENT LATE ABSENT }
+enum Role {
+  STUDENT
+  ADMIN
+  MANAGER
+}
+enum ClassStatus {
+  OPEN
+  FULL
+  STUDYING
+  COMPLETED
+  CANCELLED
+}
+enum SessionStatus {
+  SCHEDULED
+  CANCELLED
+}
+enum EnrollmentStatus {
+  PENDING
+  CONFIRMED
+  PAID
+  STUDYING
+  COMPLETED
+  CANCELLED
+}
+enum PaymentMethod {
+  CASH
+  BANK_TRANSFER
+  CARD
+  E_WALLET
+}
+enum PromoType {
+  PERCENT
+  FIXED
+}
+enum AttendanceStatus {
+  PRESENT
+  LATE
+  ABSENT
+}
 
 model User {
   id            String         @id @default(uuid()) @db.Uuid
