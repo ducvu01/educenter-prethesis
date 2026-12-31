@@ -12,6 +12,9 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   if (err?.type === "entity.parse.failed") {
     err = new AppError("VALIDATION_ERROR", 422, "Body is not valid JSON.");
   }
+  // Prisma: P2025 = record not found, P2002 = unique value already used.
+  if (err?.code === "P2025") err = new AppError("NOT_FOUND", 404, "Record not found.");
+  if (err?.code === "P2002") err = new AppError("VALIDATION_ERROR", 422, "This value is already used.");
   if (err instanceof AppError) {
     res.status(err.status).json({ error: { code: err.code, message: err.message, details: err.details } });
     return;
